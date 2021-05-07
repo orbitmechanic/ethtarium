@@ -1,21 +1,23 @@
 import { Link } from "react-router-dom";
-import styled, { keyframes } from "styled-components";
+import styled from "styled-components";
+// import { keyframes } from "styled-components";
 import styles from "../../styles/main.module.css";
-import verse from "../../images/backgrounds/verse.png";
+// import verse from "../../images/backgrounds/verse.png";
 import DiskIcon from "../DiskIcon";
 import BinoIcon from "../BinoIcon";
 import UserIcon from "../UserIcon";
 import CommunityIcon from "../CommunityIcon";
 import DevIcon from "../DevIcon";
 import ThanksIcon from "../ThanksIcon";
+import DonateButton from "../DonateButton";
 
-const Home = () => {
+const Home = ({ donate }) => {
   return (
     <Wrapper>
       {/* hero section */}
       <div className={styles.hero}>
         <div className={styles.herotext}>
-          <h1>A new way to experience Web 3.0</h1>
+          <h1>A new way to experience Web3</h1>
           <p>
             Explore, research, and interact with the decentralised universe as
             it grows
@@ -187,6 +189,7 @@ const Home = () => {
           <p>EthGlobal</p>
           <br />
           <h2>Gitcoin? and donate?</h2>
+          <DonateButton donate={donate} />
         </div>
       </div>
     </Wrapper>
@@ -220,46 +223,46 @@ const CardButton = styled.div`
   align-self: center;
 `;
 
-const rotate = keyframes`
-  from {
-    transform: rotate(0deg);
-  }
+// const rotate = keyframes`
+//   from {
+//     transform: rotate(0deg);
+//   }
 
-  to {
-    transform: rotate(360deg);
-  }
-`;
+//   to {
+//     transform: rotate(360deg);
+//   }
+// `;
 
-const Animation = styled.div`
-  background: linear-gradient(var(--grad1), var(--grad2)), url(${verse});
-  /* background-size: cover; */
-  background-repeat: no-repeat;
-  animation: ${rotate} 20s linear infinite;
-`;
+// const Animation = styled.div`
+//   background: linear-gradient(var(--grad1), var(--grad2)), url(${verse});
+//   /* background-size: cover; */
+//   background-repeat: no-repeat;
+//   animation: ${rotate} 20s linear infinite;
+// `;
 
-const CardT = styled.div`
-  font-size: 2rem;
-  width: fit-content;
-  height: fit-content;
-  padding: 40px;
-  border-radius: 2px;
-  box-shadow: 1px 1px 50px var(--shadow);
-  box-shadow: inset 1px 1px 10px 5px var(--shine);
-  /* transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out; */
-  max-width: 100vw;
-  background-image: url(${verse});
-  background-size: cover;
-  background-repeat: no-repeat;
-  will-change: transform;
-  transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out;
-  backdrop-filter: none;
+// const CardT = styled.div`
+//   font-size: 2rem;
+//   width: fit-content;
+//   height: fit-content;
+//   padding: 40px;
+//   border-radius: 2px;
+//   box-shadow: 1px 1px 50px var(--shadow);
+//   box-shadow: inset 1px 1px 10px 5px var(--shine);
+//   /* transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out; */
+//   max-width: 100vw;
+//   background-image: url(${verse});
+//   background-size: cover;
+//   background-repeat: no-repeat;
+//   will-change: transform;
+//   transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out;
+//   backdrop-filter: none;
 
-  &:hover {
-    transform: scale(1.01, 1.01);
-    text-shadow: 0px 0px 20px var(--textglow);
-    backdrop-filter: hue-rotate(120deg) blur(100px) invert(50%);
-    transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out;
-  }
-`;
+//   &:hover {
+//     transform: scale(1.01, 1.01);
+//     text-shadow: 0px 0px 20px var(--textglow);
+//     backdrop-filter: hue-rotate(120deg) blur(100px) invert(50%);
+//     transition: transform 0.5s ease-in-out, text-shadow 0.5s ease-in-out;
+//   }
+// `;
 
 export default Home;
