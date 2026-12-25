@@ -27,6 +27,10 @@ import StarBorderIcon from "@material-ui/icons/esm/StarBorder";
 // import LinearProgress from '@material-ui/core/LinearProgress';
 import { networks } from "../helpers/mapHelpers";
 import { options } from "../helpers/localDB";
+// Versioned: the 2021 saved-filter shape no longer matches the new default
+// (which is "every subgroup"), so an old entry must not silently narrow the map.
+const FILTER_KEY = "filter:v2";
+
 const optionsWNetworks = [...options];
 optionsWNetworks.shift(); // deletes networks from options
 
@@ -153,7 +157,7 @@ export default function Filters(props) {
   // const [loading, setLoading] = useState(false);
   const [searchResults, setSearchResults] = useState(null);
 
-  let savedFilter = localStorage.getItem("filter");
+  let savedFilter = localStorage.getItem(FILTER_KEY);
 
   useEffect(() => {
     let newFilter;
@@ -374,7 +378,7 @@ export default function Filters(props) {
                     localStorage.clear();
                   });
                   cleaning.then(
-                    localStorage.setObj("filter", JSON.stringify(filter))
+                    localStorage.setObj(FILTER_KEY, JSON.stringify(filter))
                   );
                   handleDrawerClose();
                   //
@@ -389,7 +393,7 @@ export default function Filters(props) {
               <StarBorderIcon />
               <Button
                 onClick={() => {
-                  localStorage.setObj("filter", JSON.stringify(filter));
+                  localStorage.setObj(FILTER_KEY, JSON.stringify(filter));
                   handleDrawerClose();
                 }}
               >
