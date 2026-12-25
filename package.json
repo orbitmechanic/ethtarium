@@ -14,7 +14,6 @@
   "dependencies": {
     "@material-ui/core": "^4.12.4",
     "@material-ui/icons": "^4.11.3",
-    "@walletconnect/web3-provider": "^1.8.0",
     "3d-force-graph": "^1.81.9",
     "clsx": "^2.1.1",
     "ethers": "^5.8.0",
@@ -24,7 +23,6 @@
     "react-router-dom": "^5.3.4",
     "styled-components": "^6.7.0",
     "three": "^0.188.0",
-    "web3modal": "^1.9.12",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

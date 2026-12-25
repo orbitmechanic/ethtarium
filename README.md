@@ -30,8 +30,9 @@ All secrets are read from the environment at build time via `import.meta.env`
 
 | Variable | Purpose | Required |
 | --- | --- | --- |
-| `VITE_INFURA_ID` | Infura project id for the WalletConnect provider | optional |
-| `VITE_ZAPPER_API_KEY` | Zapper API key for wallet-token / protocol lookups | optional |
+| `VITE_RPC_URL` | Read-only Ethereum JSON-RPC endpoint (defaults to a keyless public endpoint with fallbacks) | optional |
+| `VITE_REOWN_PROJECT_ID` | Reown (WalletConnect v2) project id — enables the QR / mobile-wallet modal | optional |
+| `VITE_ZERION_API_KEY` | Zerion API key for wallet-token / portfolio lookups | optional |
 | `VITE_DONATE_ADDRESS` | Address that receives the "Donate" transaction | optional |
 | `VITE_DONATE_AMOUNT_ETH` | Donation amount in ETH (default `0.01`) | optional |
 
@@ -39,9 +40,15 @@ Anything in a `VITE_` variable is compiled into the browser bundle and is public
 Only use revocable, rate-limited public client identifiers there — never a private
 key, seed phrase, or server secret.
 
-When a value is missing the app degrades gracefully: the donor is disabled, the
-Zapper lookups are skipped, and WalletConnect is not offered — instead of sending
-to a hard-coded, possibly stale address.
+**Nothing is required to run.** With no configuration the map works against a
+public RPC endpoint, injected browser wallets (MetaMask, Rabby, …) connect, and
+the app degrades gracefully: the donate button is disabled, the Zerion lookups
+are skipped, and the WalletConnect QR option is not offered.
+
+Read-only chain access lives in `src/helpers/rpc.ts` — a keyless `JsonRpcProvider`
+with public fallbacks. Point `VITE_RPC_URL` at your own node or an
+Alchemy/Infura URL to raise the limits. (Zapper's API was shut down on 3 August
+2026; the wallet-token panel now uses Zerion's API.)
 
 ## Scripts
 
@@ -61,6 +68,9 @@ to a hard-coded, possibly stale address.
 - `src/components/filters.jsx` — sidebar filters for chains, subgroups and networks.
 - `src/helpers/localDB.ts` — the statically-curated node/link dataset.
 - `src/helpers/images.ts` — bundled `mini_*.png` lookup (`import.meta.glob`).
+- `src/helpers/rpc.ts` — keyless read-only JSON-RPC provider with public fallbacks.
+- `src/helpers/zerionHelpers.ts` — optional wallet-token lookups via Zerion.
+- `src/components/zerion.jsx` — the API explorer (replaces the old Zapper one).
 - `src/config.ts` — reads the `VITE_*` env vars.
 - `src/types.ts` — shared dataset types.
 - `scripts/setup-https.sh` — mkcert wrapper.

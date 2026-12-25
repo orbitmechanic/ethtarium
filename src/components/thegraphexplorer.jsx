@@ -1,6 +1,6 @@
 import React, {useState} from "react";
 import { Link } from "react-router-dom";
-import ZapperComponent from './zapper';
+import ZerionComponent from './zerion';
 import TableDownload from '../helpers/xlsxDownloader'
 import Divider from '@material-ui/core/Divider';
 import Button from '@material-ui/core/Button';
@@ -16,7 +16,7 @@ export default function TheGraphExplorer(props) {
   if(props && props.endpoint === 'Swagger API'){
     swagger = (
       <div>
-        <ZapperComponent
+        <ZerionComponent
           address = {props.address}
           onDataFetched ={dataFetched}
         />

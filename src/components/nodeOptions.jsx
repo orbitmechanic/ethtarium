@@ -12,7 +12,7 @@ import CardContent from '@material-ui/core/CardContent';
 import { makeStyles } from '@material-ui/core/styles';
 import List from '@material-ui/core/List';
 import ListItem from '@material-ui/core/ListItem';
-import {getWalletTokens} from '../helpers/zapperHelpers';
+import {getWalletTokens} from '../helpers/zerionHelpers';
 import {fetchGeckoData, getExplorer} from '../helpers/mapHelpers';
 import {resolveMiniImage} from '../helpers/images';
 
@@ -70,10 +70,10 @@ export default function NodeOptions(props) {
     if(nodeSelected !== props.nodeSelected){
       setNodeSelected(props.nodeSelected)
       fetchGeckoData('coin',props.nodeSelected).then((gecko)=>{setGeckoData(gecko);})//
-      if(networks_zapper.includes(props.nodeSelected)){ //xdai doesnot work, is entering in EVERY node!!
-        //dataFetched = [{address:{products:[], meta:[]}}]
-        let tokens = getWalletTokens(props.address, props.nodeSelected)
-        tokens.then((tokenList)=>setAssets(tokenList))
+      if(networks_zapper.includes(props.nodeSelected)){ // zerion is queried once, not per-network
+        getWalletTokens(props.address).then((tokenList)=>{
+          setAssets(tokenList && tokenList.length ? tokenList : null)
+        })
       }else{
         setAssets(null)
       }
@@ -119,27 +119,27 @@ export default function NodeOptions(props) {
           </p>
         </div>
         :null}
-            {assets && assets.products && assets.products[0]?
+            {assets && assets.length?
               <Card className={classes.root} variant="outlined">
                 <CardContent>
                   <Typography className={classes.title} color="textSecondary" gutterBottom>
                   Wallet tokens
                   </Typography>
                   <List className={classes.flexContainer}>
-                    {assets.products[0].assets.map((asset)=>(
-                      <ListItem id={asset.address}>
+                    {assets.map((asset)=>(
+                      <ListItem id={asset.id} key={asset.id}>
                       <Card variant='outlined'>
 
                         <Typography className={classes.title} color="textSecondary" gutterBottom>
-                          {asset.label}
+                          {asset.symbol} {asset.name}
                         </Typography>
                         <Typography className={classes.pos} color="textSecondary">
-                          {asset.balance}
+                          {asset.quantity}
                         </Typography>
                         <Typography variant="body2" component="p">
-                          U$s {asset.price}
+                          U$s {asset.price ?? '—'}
                           <br />
-                          Total: {asset.balance*asset.price} U$s
+                          Total: {asset.value ?? '—'} U$s
                         </Typography>
 
                       </Card>

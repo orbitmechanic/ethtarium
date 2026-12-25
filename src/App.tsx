@@ -1,9 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import "./App.css";
 import { BrowserRouter, Route } from "react-router-dom";
-import Web3Modal from "web3modal";
-import WalletConnectProvider from "@walletconnect/web3-provider";
-import { Web3Provider } from "@ethersproject/providers"; //JsonRpcProvider,
+import { Web3Provider } from "@ethersproject/providers";
 
 //Structure
 //Pages
@@ -27,10 +25,8 @@ import { ethers } from "ethers";
 
 // runtime configuration (secrets come from VITE_* env vars, never the repo)
 import {
-  INFURA_ID,
   DONATE_ADDRESS,
   DONATE_AMOUNT_ETH,
-  hasInfuraId,
   warnMissingConfig,
 } from "./config";
 
@@ -62,58 +58,49 @@ function App() {
       return;
     }
     if (!injectedProvider || injectedProvider === "not connected") {
-      await loadWeb3Modal();
+      await connectWallet();
     }
-
-    // let balance = await provider.getBalance("") // see how to get address!
-    // let balanceEth= ethers.utils.formatEther(balance)
-    // let a_considerable_amount = float(balance) * 0.01 // balance is hex!
     try {
-      let signer: any;
-      try {
-        signer = injectedProvider.getSigner();
-      } catch {
-        await loadWeb3Modal();
-      }
-      let tx = signer.sendTransaction({
+      const signer = injectedProvider.getSigner();
+      await signer.sendTransaction({
         to: DONATE_ADDRESS,
         value: ethers.utils.parseEther(DONATE_AMOUNT_ETH),
       });
     } catch {
-      await loadWeb3Modal();
+      // rejected in the wallet — nothing to do
     }
-
-    // handle return and reject (error)
-    // console.log(tx)
   }
 
-  const loadWeb3Modal = useCallback(async () => {
-    const web3Provider = await web3Modal.connect();
-    // if(!web3Provider){ //nope.. rejection returns 4001. handle that, but, no need of connection to use.
-    // const provider = new ethers.providers.Web3Provider(window.ethereum)
-    //   web3Provider = new JsonRpcProvider("https://mainnet.infura.io/v3/" + INFURA_ID)
-    // }
-    if (web3Provider) {
-      let provider = new Web3Provider(web3Provider);
-      setInjectedProvider(provider);
-      provider.getNetwork().then((data) => setNetwork(data.chainId));
-      provider.listAccounts().then((accounts) => {
-        setAccount(accounts[0]);
-      });
-      //https://docs.ethers.io/v5/api/providers/provider/#Provider--account-methods
-    } else {
+  // Connect to the wallet the browser injects (MetaMask, Rabby, …).
+  // Everything else the app reads goes through the keyless RPC in helpers/rpc.
+  const connectWallet = useCallback(async () => {
+    const eth = (window as any).ethereum;
+    if (!eth) {
+      setNetwork("no wallet");
+      setAccount(null);
+      return;
+    }
+    try {
+      await eth.request({ method: "eth_requestAccounts" });
+    } catch {
       setNetwork("not connected");
       setAccount(null);
+      return;
     }
-    // const signer = web3Provider.getSigner() //use injectedProvider
+    const provider = new Web3Provider(eth);
+    setInjectedProvider(provider);
+    provider.getNetwork().then((data) => setNetwork(data.chainId));
+    provider.listAccounts().then((accounts) => setAccount(accounts[0]));
   }, [setInjectedProvider]);
 
+  // Reconnect silently if the wallet already authorised this site.
   useEffect(() => {
-    if (web3Modal.cachedProvider) {
-      //isnt requesting connection (canceled !web3...)
-      loadWeb3Modal();
-    }
-  }, [loadWeb3Modal]);
+    const eth = (window as any).ethereum;
+    if (!eth) return;
+    eth.request({ method: "eth_accounts" }).then((accounts: string[]) => {
+      if (accounts && accounts.length > 0) connectWallet();
+    }).catch(() => {});
+  }, [connectWallet]);
 
   return (
     <BrowserRouter>
@@ -127,7 +114,7 @@ function App() {
             onNodeSelected={selectNode}
             account={account}
             logoutOfWeb3Modal={logoutOfWeb3Modal}
-            loadWeb3Modal={loadWeb3Modal}
+            loadWeb3Modal={connectWallet}
             network={network}
           />
           <NodeOptions
@@ -154,29 +141,16 @@ function App() {
     </BrowserRouter>
   );
 }
-const web3Modal = new Web3Modal({
-  cacheProvider: true,
-  providerOptions: hasInfuraId
-    ? {
-        walletconnect: {
-          package: WalletConnectProvider, // required
-          options: {
-            infuraId: INFURA_ID,
-          },
-        },
-      }
-    : {},
-});
-
 const logoutOfWeb3Modal = async () => {
-  await web3Modal.clearCachedProvider();
+  // injected wallets keep their own connection state; reload to reset the UI
   setTimeout(() => {
     window.location.reload();
   }, 1);
 };
 
-window.ethereum &&
-  window.ethereum.on("chainChanged", (chainId) => {
+const injectedEth = (window as any).ethereum;
+injectedEth &&
+  injectedEth.on("chainChanged", (chainId: string) => {
     setTimeout(() => {
       window.location.reload();
     }, 1);
