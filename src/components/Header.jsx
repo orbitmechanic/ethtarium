@@ -1,7 +1,7 @@
 import NavButton from "../components/Nav/NavButton";
 import styled from "styled-components";
 import { Link } from "react-router-dom";
-import MenuIcon from "@material-ui/icons/Menu";
+import MenuIcon from "@material-ui/icons/esm/Menu";
 const Header = () => {
   return (
     <Wrapper>

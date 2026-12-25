@@ -1,5 +1,5 @@
 import React from "react";
-import SearchIcon from "@material-ui/icons/Search";
+import SearchIcon from "@material-ui/icons/esm/Search";
 import InputBase from "@material-ui/core/InputBase";
 import Button from "@material-ui/core/Button";
 import Grid from "@material-ui/core/Grid";
