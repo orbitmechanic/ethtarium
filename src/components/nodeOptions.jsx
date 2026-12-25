@@ -14,6 +14,7 @@ import List from '@material-ui/core/List';
 import ListItem from '@material-ui/core/ListItem';
 import {getWalletTokens} from '../helpers/zapperHelpers';
 import {fetchGeckoData, getExplorer} from '../helpers/mapHelpers';
+import {resolveMiniImage} from '../helpers/images';
 
 const useStyles = makeStyles({
   root: {
@@ -83,13 +84,7 @@ export default function NodeOptions(props) {
 
 
   function getImage() {
-    let image;
-    if (props.nodeSelectedData && props.nodeSelectedData.img) {
-      image = require(`../images/mini_${props.nodeSelectedData.img}`);
-    } else {
-      image = require("../images/mini_default.png");
-    }
-    return image.default;
+    return resolveMiniImage(props.nodeSelectedData && props.nodeSelectedData.img);
   }
 
   function getAddress() {

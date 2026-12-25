@@ -5,7 +5,7 @@ import MenuItem from '@material-ui/core/MenuItem';
 import Divider from '@material-ui/core/Divider';
 import FormControl from '@material-ui/core/FormControl';
 import InputLabel from '@material-ui/core/InputLabel';
-import {api_key} from '../helpers/zapperHelpers';
+import {zapperAuthorize} from '../helpers/zapperHelpers';
 
 const protocols_balance = ['autofarm', 'aave', 'aave-amm', 'aave-v2', 'alchemix', 'alpha', 'b-protocol', 'badger', 'balancer', 'bancor', 'barnbridge', 'bitcoin', 'compound', 'cover', 'cream', 'curve', 'defisaver', 'derivadex', 'dhedge', 'dforce', 'dodo', 'dsd', 'dydx', 'ellipsis', 'esd', 'futureswap', 'idle', 'harvest', 'hegic', 'keeper-dao', 'linkswap', 'loopring', 'liquity', 'maker', 'mooniswap', '1inch', 'pancakeswap', 'nft', 'other', 'pickle', 'pooltogether', 'quickswap', 'rari', 'realt', 'reflexer', 'saddle', 'sfinance', 'shell', 'smoothy', 'snowswap', 'sushiswap', 'swerve', 'synthetix', 'tokensets', 'tokens', 'uniswap', 'uniswap-v2', 'unit', 'value', 'venus', 'vesper', 'xsigma', 'yearn']
 const protocols_pools = ['balancer', 'bancor', 'curve', 'ellipsis', 'loopring', '1inch', 'pancakeswap', 'quickswap', 'sfinance', 'snowswap', 'sushiswap', 'uniswap-v2', 'linkswap', 'dodo', 'saddle', 'xsigma']
@@ -48,7 +48,12 @@ export default function ZapperComponent(props) {
     let name = optionSelected.name
     let option = options.find(x=>x.name === name)
     let endpoint = option.endpoint // just for update endpoint data
-    let endpointAuthorized=endpoint.concat(api_key)
+    let endpointAuthorized=zapperAuthorize(endpoint)
+    if (!endpointAuthorized) {
+      console.warn('[ethtarium] Zapper API key not configured (VITE_ZAPPER_API_KEY)')
+      setLoading(false)
+      return
+    }
     // console.log(endpointAuthorized)
     const dataFetched = await Promise.all([
       fetch(endpointAuthorized)

@@ -1,46 +1,75 @@
-# Getting Started with Create React App
+# Ethtarium / Planetharium
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A 3D map of the Web3 universe: chains, bridges, DeFi protocols, DAOs, oracles
+and tokens rendered as a force-directed galaxy (3d-force-graph / Three.js),
+with a wallet-connect layer (Web3Modal) and a The Graph / Zapper explorer.
 
-## Available Scripts
+## Requirements
 
-In the project directory, you can run:
+- Node 20.19+ or 22.12+ (Vite 8). No other version pins needed.
 
-### `yarn start`
+## Quick start
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+```bash
+npm install
+cp .env.example .env.local     # then fill in the values you have
+npm run setup-https             # one-time: local TLS certs for localhost (needs mkcert)
+npm run dev                     # https://localhost:3000
+```
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+`npm run setup-https` installs a local CA into the system trust store and writes
+`.cert/localhost.pem` + `.cert/localhost-key.pem` (both git-ignored). `vite.config.ts`
+picks them up automatically and serves HTTPS; with no certs present it falls back
+to plain HTTP and prints a warning.
 
-### `yarn test`
+## Configuration
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+All secrets are read from the environment at build time via `import.meta.env`
+(prefix `VITE_`). Nothing sensitive is committed. Copy `.env.example` to
+`.env.local` and fill in what you need:
 
-### `yarn build`
+| Variable | Purpose | Required |
+| --- | --- | --- |
+| `VITE_INFURA_ID` | Infura project id for the WalletConnect provider | optional |
+| `VITE_ZAPPER_API_KEY` | Zapper API key for wallet-token / protocol lookups | optional |
+| `VITE_DONATE_ADDRESS` | Address that receives the "Donate" transaction | optional |
+| `VITE_DONATE_AMOUNT_ETH` | Donation amount in ETH (default `0.01`) | optional |
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Anything in a `VITE_` variable is compiled into the browser bundle and is public.
+Only use revocable, rate-limited public client identifiers there — never a private
+key, seed phrase, or server secret.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+When a value is missing the app degrades gracefully: the donor is disabled, the
+Zapper lookups are skipped, and WalletConnect is not offered — instead of sending
+to a hard-coded, possibly stale address.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Scripts
 
-### `yarn eject`
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server on https://localhost:3000 |
+| `npm run build` | production bundle into `dist/` |
+| `npm run preview` | serve the production bundle over HTTPS |
+| `npm run setup-https` | generate local TLS certs with mkcert |
+| `npm run typecheck` | `tsc --noEmit` |
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+## Project layout
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+- `src/App.tsx` — routes `/`, `/Map`, `/TheGraphData`, `/Add`; Web3Modal plumbing.
+- `src/components/map.tsx` — the 3D force graph (Three.js sprites, filters, camera fly-to).
+- `src/components/nodeOptions.jsx` — the side card for a selected node (CoinGecko/Zapper data).
+- `src/components/filters.jsx` — sidebar filters for chains, subgroups and networks.
+- `src/helpers/localDB.ts` — the statically-curated node/link dataset.
+- `src/helpers/images.ts` — bundled `mini_*.png` lookup (`import.meta.glob`).
+- `src/config.ts` — reads the `VITE_*` env vars.
+- `src/types.ts` — shared dataset types.
+- `scripts/setup-https.sh` — mkcert wrapper.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+## Notes on the revival (2026)
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+This repository is a 2021 Create React App project. It was upgraded to Vite 8
+and TypeScript 5, with the old build toolchain, `yarn.lock` / `package-lock.json`
+and the CRA-only scripts removed. The 2021 API keys and donation address that
+were hard-coded in the source were removed and replaced with environment
+variables (see above). **Treat the old values as compromised** — they were
+public in this repository's history.

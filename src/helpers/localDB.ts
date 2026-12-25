@@ -1,3 +1,4 @@
+import type { Node, Link } from "../types";
 // widget to interact directly?? (see connext)
 
 // what to do with multiple thegraph endpoints? create array with a name?
@@ -44,7 +45,7 @@ export const options = [
 
 
 
-export const nodes:Node = [
+export const nodes: Node[] = [
 // NETWORKS
     // add short:'btc'
             // short:'eth'
@@ -232,7 +233,7 @@ export const nodes:Node = [
 
 ];
 
-export const links:Link = [
+export const links: Link[] = [
   {target:"ethereum",source:"optimism",distance:70},
   {curvature:2,rotation:30,target:"optimism",source:"optimism",distance:60},
   {target:"ethereum",source:"bao-finance",distance:180},

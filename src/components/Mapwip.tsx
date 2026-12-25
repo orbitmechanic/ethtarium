@@ -1,23 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { nodes, links } from "../helpers/localDB";
 import ForceGraph3D from "3d-force-graph";
-import Filters from "./filters";
 import * as THREE from "three";
-import CircularProgress from "@material-ui/core/CircularProgress";
 // import SpriteText from 'three-spritetext';
 
-import { getNode, getNodesNetworks } from "../helpers/mapHelpers";
+import { resolveMiniImage } from "../helpers/images";
+import type { Node, Link } from "../types";
+import {
+  getNode,
+  getNodesFiltered,
+  getNodesNetworks,
+} from "../helpers/mapHelpers";
 
-function Map(props) {
-  let blockchains = nodes.filter(
-    (x) => x.group === 0 && x.subgroup === "chain"
-  );
-  let blockchainNames = blockchains.map((x) => x.id);
-  let sides = nodes.filter((x) => x.subgroup === "sidechain");
-  let sidechains = sides.map((x) => x.id);
-  const [filter, setFilter] = useState(["chain"]);
-  const [blockchainFilter, setBlockchainFilter] = useState(blockchainNames);
-  const [loading, setLoading] = useState(false);
+function Mapwip(props) {
+  let networks = nodes.filter((x) => x.group === 0);
+  let networksNames = networks.map((x) => x.id);
+  const [filter, setFilter] = useState([0, 1]);
+  const [networkFilter, setNetworkFilter] = useState(networksNames);
 
   type Node = {
     id: string,
@@ -34,31 +33,27 @@ function Map(props) {
     contract?: string,
   };
 
-  function handleFilter(filters: Any) {
+  function handleFilter(filters: any) {
     setFilter(filters);
   }
-
   function handleNetworkChange(filters: any) {
-    setBlockchainFilter(filters);
+    setNetworkFilter(filters);
   }
 
   function selectNode(id) {
     props.onNodeSelected(id);
     let nodeI = getNode(id);
+
     // console.log('id',id,'graph',graph.current,' node: ',nodeI)
     graph.current.then((graph) => {
-      const dataRendered = graph.graphData();
-      // console.log(dataRendered)
-      if (!dataRendered.nodes.includes(nodeI)) {
-        addNode(graph, dataRendered, nodeI);
-      }
       focusNode(graph, nodeI);
     });
   }
 
   function focusNode(graph, node) {
+    // Focus on node
     // console.log('flying into ',node.id)
-    const distance = 125;
+    const distance = 100;
     const distRatio = 1 + distance / Math.hypot(node.x, node.y, node.z);
     graph.cameraPosition(
       { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, // new position
@@ -72,24 +67,23 @@ function Map(props) {
     graph.current = create3dGraph(); //useRef()
   });
 
-  function filterNodes() {
-    let networksToFilter;
-    if (filter.includes("sidechain")) {
-      networksToFilter = blockchainFilter.concat(sidechains);
-    } else {
-      networksToFilter = blockchainFilter;
-    }
-    let filteredNetworks = getNodesNetworks(networksToFilter);
-    let filteredNetworksWundefined = filteredNetworks.filter(
-      (x) => x !== undefined
-    );
-    // console.log('fNetworks ',filteredNetworksWundefined) // it appears undefined elements
-    let filteredNodes = filteredNetworksWundefined.filter((node) =>
-      filter.includes(node.subgroup)
-    ); // do it to have multiple subgroups inputs
+  // function graphInSpace(graph, whatTo, where){
+  //   graph
+  //     .nodeThreeObject(where => {
+  //       const sprite = new SpriteText(whatTo);
+  //       sprite.material.depthWrite = false; // make sprite background transparent
+  //       sprite.color = 'white';
+  //       sprite.textHeight = 8;
+  //       return sprite;
+  //     })
+  // }
 
+  function filterNodes() {
+    let unique = getNodesNetworks(networkFilter);
+    let filteredNodes = getNodesFiltered(unique, filter);
     const finalNodesIds = filteredNodes.map((x) => x.id);
-    let filteredLinks = links.reduce((filteredLinks, link: Link[]) => {
+
+    let filteredLinks = links.reduce((filteredLinks: any[], link: any) => {
       if (
         finalNodesIds.includes(link.target.id ? link.target.id : link.target) &&
         finalNodesIds.includes(link.source.id ? link.source.id : link.source)
@@ -101,28 +95,7 @@ function Map(props) {
     return [filteredNodes, filteredLinks];
   }
 
-  function addNode(graph, dataRendered, node) {
-    // first search wont show the stripe, is there, but needs double search.. (?)
-    // it wont graph the links!!!
-
-    // console.log('starts with ',dataRendered.links.length)
-    let addLinks = links.filter(
-      (x) => x.source.id === node.id || x.source === node.id
-    );
-    dataRendered.nodes.push(node);
-    dataRendered.links.concat(addLinks);
-    // console.log(node)
-    // console.log(addLinks)
-    // console.log(dataRendered)
-    graph.graphData({
-      nodes: [...dataRendered.nodes],
-      links: [...dataRendered.links],
-    });
-  }
-
   async function create3dGraph() {
-    setLoading(true);
-
     const [filteredNodes, filteredLinks] = filterNodes();
     const gData = {
       nodes: filteredNodes,
@@ -141,36 +114,28 @@ function Map(props) {
     // VR (needs 3d-force-graph-vr package)
     // replace ForceGraph3D with ForceGraphVR()
 
-    const graph2 = ForceGraph3D()(spaceHolder)
+    const graph2 = (ForceGraph3D as any)()(spaceHolder)
       // .nodeRelSize(node => node.group===0? 100 : 4) // not working!!
-      .backgroundColor('#0c002e')  // changes the bg color
       .nodeLabel("label") // show label on hover
-      // .nodeAutoColorBy('group') // Color by group attr
+      .nodeAutoColorBy("group") // Color by group attr
       // Images as sprites
-      .nodeThreeObject((node: Node) => {
-        let imageUrl;
-        if (node && node.img) {
-          imageUrl = require(`../images/mini_${node.img}`);
-        } else {
-          imageUrl = require("../images/mini_default.png");
-        }
-
-        const imgTexture = new THREE.TextureLoader().load(imageUrl.default);
+      .nodeThreeObject((node: any) => {
+        const imageUrl = resolveMiniImage(node && node.img);
+        const imgTexture = new THREE.TextureLoader().load(imageUrl);
         const material = new THREE.SpriteMaterial({
           map: imgTexture,
           color: 0xffffff,
         });
         const sprite = new THREE.Sprite(material); // fetch Gecko data and add here? at least test it!
         if (node.group === 0) {
-          sprite.scale.set(60, 60, 1);
-        } else {
           sprite.scale.set(32, 32, 1);
+        } else {
+          sprite.scale.set(20, 20, 1);
         }
-
         return sprite;
       })
       // Effects and text on hover
-      .onNodeClick((node: Node, event) => {
+      .onNodeClick((node: any, event: any) => {
         if (event.ctrlKey || event.shiftKey || event.altKey) {
           // multi-selection
           selectedNodes.has(node)
@@ -194,7 +159,7 @@ function Map(props) {
         highlightLinks.clear();
         // console.log('hover: ',node.id)
         let otros: Array<any> = [];
-        gData.links.reduce((neighborsLinks, link: any) => {
+        gData.links.reduce((neighborsLinks: any, link: any) => {
           if (node.id === link.target.id || node.id === link.source.id) {
             otros.push(link);
           }
@@ -204,28 +169,29 @@ function Map(props) {
         hoverNode = node || null;
         updateHighlight();
       })
-      .linkWidth((link) => (highlightLinks.has(link) ? 0.5 : 0.8))
-      .linkCurvature("curvature")
-      .linkCurveRotation("rotation")
+      .linkWidth((link) => (highlightLinks.has(link) ? 0.3 : 1))
       .linkDirectionalParticles((link) => (highlightLinks.has(link) ? 3 : 0))
       .linkDirectionalParticleWidth(3)
 
       // Graph it
       .graphData(gData);
 
-    graph2.onBackgroundClick(zoomOut);
+    graph2.onBackgroundClick(zoomOut); //not working!
 
+    //Distance between nodes
     //Force distance
-    graph2
-      .d3Force("link")
-      // .distance(100);
-      .distance((link) => (link.distance ? link.distance : 100));
+    graph2.d3Force("link").distance(100);
+    //'distance'); // distance from DB? hooooow?
     // Play with forces
     // graph2.d3Force('charge').strength(-300);
 
-    setLoading(false);
-    zoomOut();
     return graph2;
+    //Post processing
+    //   const bloomPass = new UnrealBloomPass();
+    // bloomPass.strength = 3;
+    // bloomPass.radius = 1;
+    // bloomPass.threshold = 0.1;
+    // graph2.postProcessingComposer().addPass(bloomPass);
 
     function zoomOut() {
       //graph2.onEngineStop(() => graph2.zoomToFit(100)); // Make this to Fit when mouse is out the map
@@ -240,48 +206,6 @@ function Map(props) {
     }
   }
 
-  return (
-    <div className="App">
-      <Filters
-        networks={blockchainNames}
-        nodes={nodes}
-        blockchainFilter={blockchainFilter}
-        onFilters={handleFilter}
-        onBlockchainFilter={handleNetworkChange}
-        selectNode={selectNode}
-        account={props.account}
-        logout={props.logoutOfWeb3Modal}
-        load={props.loadWeb3Modal}
-        network={props.network}
-      />
-
-      {/*show in complete screen or make a loading icon inside the render*/}
-      {loading ? (
-        <div className="overlay" id="3d-graph">
-          <CircularProgress />
-        </div>
-      ) : (
-        <div id="3d-graph"></div>
-      )}
-    </div>
-  );
+  return <div id="3d-graph"></div>;
 }
-export default React.memo(Map);
-
-//Post processing   // connect web3-modal > see connected network > Shine and show assets and reach
-//   const bloomPass = new UnrealBloomPass();
-// bloomPass.strength = 3;
-// bloomPass.radius = 1;
-// bloomPass.threshold = 0.1;
-// graph2.postProcessingComposer().addPass(bloomPass);
-
-// function graphInSpace(graph, whatTo, where){
-//   graph
-//     .nodeThreeObject(where => {
-//       const sprite = new SpriteText(whatTo);
-//       sprite.material.depthWrite = false; // make sprite background transparent
-//       sprite.color = 'white';
-//       sprite.textHeight = 8;
-//       return sprite;
-//     })
-// }
+export default Mapwip;

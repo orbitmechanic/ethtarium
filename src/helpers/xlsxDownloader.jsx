@@ -1,7 +1,7 @@
 //to create an xlsx file and download from client
 import React, { Fragment } from 'react';
 import { saveAs } from 'file-saver';
-import XLSX from 'xlsx';
+import * as XLSX from 'xlsx';
 
 export default function TableDownload(props) {
   return (

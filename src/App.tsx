@@ -25,15 +25,25 @@ import { getNode } from "./helpers/mapHelpers";
 // others
 import { ethers } from "ethers";
 
-const INFURA_ID = "REDACTED_INFURA_ID";
+// runtime configuration (secrets come from VITE_* env vars, never the repo)
+import {
+  INFURA_ID,
+  DONATE_ADDRESS,
+  DONATE_AMOUNT_ETH,
+  hasInfuraId,
+  warnMissingConfig,
+} from "./config";
+
+warnMissingConfig();
+
 // other chains?
 function App() {
-  const [nodeSelected, setNodeSelected] = useState(null);
-  const [nodeSelectedData, setNodeSelectedData] = useState(null);
-  const [endpoint, setEndpoint] = useState(null);
-  const [injectedProvider, setInjectedProvider] = useState();
-  const [network, setNetwork] = useState();
-  const [account, setAccount] = useState();
+  const [nodeSelected, setNodeSelected] = useState<any>(null);
+  const [nodeSelectedData, setNodeSelectedData] = useState<any>(null);
+  const [endpoint, setEndpoint] = useState<any>(null);
+  const [injectedProvider, setInjectedProvider] = useState<any>();
+  const [network, setNetwork] = useState<any>();
+  const [account, setAccount] = useState<any>();
 
   const selectGraphEndpoint = (endpoint) => {
     setEndpoint(endpoint);
@@ -45,6 +55,12 @@ function App() {
   }, []);
 
   async function donate() {
+    if (!DONATE_ADDRESS) {
+      // no address configured in the environment — do nothing rather than
+      // sending funds to a hard-coded, possibly stale address
+      console.warn("[ethtarium] donate disabled: VITE_DONATE_ADDRESS not set");
+      return;
+    }
     if (!injectedProvider || injectedProvider === "not connected") {
       await loadWeb3Modal();
     }
@@ -53,14 +69,15 @@ function App() {
     // let balanceEth= ethers.utils.formatEther(balance)
     // let a_considerable_amount = float(balance) * 0.01 // balance is hex!
     try {
+      let signer: any;
       try {
-        let signer = injectedProvider.getSigner();
+        signer = injectedProvider.getSigner();
       } catch {
         await loadWeb3Modal();
       }
       let tx = signer.sendTransaction({
-        to: "REDACTED_DONATE_ADDRESS", //our address
-        value: ethers.utils.parseEther("0.01"),
+        to: DONATE_ADDRESS,
+        value: ethers.utils.parseEther(DONATE_AMOUNT_ETH),
       });
     } catch {
       await loadWeb3Modal();
@@ -139,14 +156,16 @@ function App() {
 }
 const web3Modal = new Web3Modal({
   cacheProvider: true,
-  providerOptions: {
-    walletconnect: {
-      package: WalletConnectProvider, // required
-      options: {
-        infuraId: INFURA_ID,
-      },
-    },
-  },
+  providerOptions: hasInfuraId
+    ? {
+        walletconnect: {
+          package: WalletConnectProvider, // required
+          options: {
+            infuraId: INFURA_ID,
+          },
+        },
+      }
+    : {},
 });
 
 const logoutOfWeb3Modal = async () => {

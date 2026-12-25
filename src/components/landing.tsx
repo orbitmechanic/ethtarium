@@ -59,7 +59,7 @@ export default function Landing(props: any) {
               <Button
                 onClick={() =>
                   props.selectGraphEndpoint(
-                    document.getElementById("search").value
+                    (document.getElementById("search") as HTMLInputElement).value
                   )
                 }
                 style={{
