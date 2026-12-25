@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { nodes, links } from "../helpers/localDB";
+import { nodes, links, options } from "../helpers/localDB";
 import ForceGraph3D from "3d-force-graph";
 import Filters from "./filters";
 import * as THREE from "three";
@@ -10,6 +10,12 @@ import { getNode, getNodesNetworks } from "../helpers/mapHelpers";
 import { resolveMiniImage } from "../helpers/images";
 import type { Node, Link, Any } from "../types";
 
+function allSubgroups(): string[] {
+  const flat: string[] = [];
+  for (const opt of options) for (const sg of opt.subgroups) flat.push(sg);
+  return [...new Set(flat)];
+}
+
 function Map(props) {
   let blockchains = nodes.filter(
     (x) => x.group === 0 && x.subgroup === "chain"
@@ -17,7 +23,10 @@ function Map(props) {
   let blockchainNames = blockchains.map((x) => x.id);
   let sides = nodes.filter((x) => x.subgroup === "sidechain");
   let sidechains = sides.map((x) => x.id);
-  const [filter, setFilter] = useState(["chain"]);
+  // Start with every category turned on so the whole galaxy is visible on
+  // load; the drawer's checkboxes narrow it down. (The 2021 default was
+  // ["chain"], which showed only Ethereum / Bitcoin / BSC.)
+  const [filter, setFilter] = useState<string[]>(() => allSubgroups());
   const [blockchainFilter, setBlockchainFilter] = useState(blockchainNames);
   const [loading, setLoading] = useState(false);
 

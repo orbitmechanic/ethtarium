@@ -144,7 +144,11 @@ export default function Filters(props) {
   const [groupFilter, setGroupFilter] = useState(null);
   const [chainsOpen, setChainsOpen] = useState(false);
   // filters setup
-  const [filter, setFilter] = useState(["chain"]);
+  // Every subgroup starts checked, matching the map's initial view (the whole
+  // galaxy). Unchecking narrows it. The 2021 default was ["chain"].
+  const [filter, setFilter] = useState(() => [
+    ...new Set(options.flatMap((opt) => opt.subgroups)),
+  ]);
   const [networkFilter, setNetworkFilter] = useState(props.blockchainFilter);
   // const [loading, setLoading] = useState(false);
   const [searchResults, setSearchResults] = useState(null);
@@ -165,11 +169,10 @@ export default function Filters(props) {
   }, []);
 
   function handleInitialFilters(ids) {
-    let newFilter = [...filter];
-    ids.map((x) => newFilter.push(x));
-    setFilter(newFilter);
-    //remove repeats
-    let uniq = [...new Set(newFilter)];
+    // A saved filter replaces the default set (the default is now "everything",
+    // so appending to it would be a no-op).
+    const uniq = [...new Set(ids)];
+    setFilter(uniq);
     props.onFilters(uniq);
   }
 
