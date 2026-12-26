@@ -80,9 +80,15 @@ function Map(props) {
   }
 
   let graph = useRef(null);
+  // Create the graph exactly once. (No dependency array here previously meant
+  // a NEW ForceGraph3D instance on every render — and selecting a node
+  // re-renders Map — so ghost instances stacked up: duplicate canvases, stuck
+  // selections after the second pick, and orphaned particle animations from
+  // old hover states that look like pulsing vectors between nodes.)
   useEffect(() => {
-    graph.current = create3dGraph(); //useRef()
-  });
+    graph.current = create3dGraph();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function filterNodes() {
     // blockchainFilter already holds every network id (chains, sidechains and
@@ -175,22 +181,23 @@ function Map(props) {
         });
         const sprite = new THREE.Sprite(material);
 
-        // Activity halo (see helpers/activityVisuals.ts): a camera-facing arc
-        // ring around the sprite, sweeping the node's percentile of the
-        // measured 24 h field. Size stays constant — perspective kills size
-        // as a channel in a 3D camera.
+        // Halo + logo as siblings in a Group: both must be Sprites so they
+        // billboard. (Parenting the halo to the logo sprite multiplied its
+        // scale by the logo's, blowing the arc up to thousands of units and
+        // making it invisible. As siblings, scales are independent.)
         const BASE = node.group === 0 ? 60 : 32;
+
+        const group = new THREE.Group();
+        group.add(sprite); // logo (scale set below)
 
         if (node.group !== 0 && node.activity) {
           const pct = activityPercentile(node.activity);
           const halo = buildActivityHalo(pct, BASE);
-          if (halo) {
-            sprite.add(halo);
-          }
+          if (halo) group.add(halo);
         }
 
         sprite.scale.set(BASE, BASE, 1);
-        return sprite;
+        return group;
       })
       // Effects and text on hover
       .onNodeClick((node: any, event: any) => {
