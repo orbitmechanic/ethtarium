@@ -52,7 +52,7 @@ export type Activity = {
  * (chainlink is on four). getNetwork()/getExplorer() read it, so the answer no
  * longer depends on the order of this array.
  */
-export type LinkType = "hosted-on" | "bridge" | "related";
+export type LinkType = "hosted-on" | "bridge" | "bridge-link" | "related";
 
 export type GraphLink = {
   /** Network, or the parent dapp ("related"). */

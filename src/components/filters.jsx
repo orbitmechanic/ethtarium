@@ -214,7 +214,11 @@ export default function Filters(props) {
 
   const handleSearch = (search) => {
     if (search.target.value.length >= 3) {
-      let nodeIds = props.nodes.map((x) => x.id);
+      // Rendered graph nodes include bridge endpoints ("connext__ethereum");
+      // the search list stays at the base level so a bridge appears once.
+      let nodeIds = props.nodes
+        .filter((x) => !x.hostNetwork)
+        .map((x) => x.id);
       let results = nodeIds.filter((node) =>
         node.startsWith(search.target.value)
       );

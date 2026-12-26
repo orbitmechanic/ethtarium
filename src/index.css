@@ -231,6 +231,11 @@ body {
   background: #e000ca;
 }
 
+.link-swatch--bridgelink {
+  background: #ff7ae0;
+  height: 4px;
+}
+
 .link-swatch--related {
   background: #9b8cff;
   background-image: repeating-linear-gradient(
@@ -253,8 +258,10 @@ body {
   height: 14px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(155, 140, 255, 0.35) 40%, transparent 45%);
-  border: 2px solid rgba(224, 201, 135, 0.9);
-  border-right-color: transparent; /* the "arc" look: partial sweep */
+  border: 2px solid transparent;
+  border-top-color: #5c56a8;
+  border-right-color: #e000ca;
+  border-bottom-color: #ffc660;
   transform: rotate(45deg);
   flex: none;
 }

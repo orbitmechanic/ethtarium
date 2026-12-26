@@ -2,7 +2,11 @@ import type { Node, Link, Any } from "../types";
 import { nodes, links, options } from "./localDB";
 
 export function getNode(nodeId: string) {
+  // Bridge endpoints rendered by graphModel carry an id of the form
+  // "<bridge>__<network>"; the node card wants the underlying base node.
+  const base = nodeId && nodeId.includes("__") ? nodeId.split("__")[0] : nodeId;
   let node: Node = nodes.find((x) => x.id === nodeId); //Node|null give error
+  if (!node && base !== nodeId) node = nodes.find((x) => x.id === base);
   return node;
 }
 

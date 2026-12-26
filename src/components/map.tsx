@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
-import { nodes, links, options } from "../helpers/localDB";
+import { options } from "../helpers/localDB";
+import {
+  graphNodes as nodes,
+  graphLinks as links,
+  anchorPositions,
+  primaryHostOf,
+  selectableNodeId,
+} from "../helpers/graphModel";
+import { forceX, forceY, forceZ } from "d3-force-3d";
 import ForceGraph3D from "3d-force-graph";
 import Filters from "./filters";
 import * as THREE from "three";
@@ -55,12 +63,13 @@ function Map(props) {
   }
 
   function selectNode(id) {
-    props.onNodeSelected(id);
-    let nodeI = getNode(id);
-    // console.log('id',id,'graph',graph.current,' node: ',nodeI)
+    // Base bridge ids (e.g. "connext") are split into per-network endpoints
+    // for rendering; land the selection on the primary endpoint.
+    const gid = selectableNodeId(id);
+    props.onNodeSelected(gid);
+    let nodeI = getNode(gid);
     graph.current.then((graph) => {
       const dataRendered = graph.graphData();
-      // console.log(dataRendered)
       if (!dataRendered.nodes.includes(nodeI)) {
         addNode(graph, dataRendered, nodeI);
       }
@@ -91,28 +100,26 @@ function Map(props) {
   }, []);
 
   function filterNodes() {
-    // blockchainFilter already holds every network id (chains, sidechains and
-    // rollups); the subgroup check below decides what is actually shown.
-    let networksToFilter = blockchainFilter;
-    let filteredNetworks = getNodesNetworks(networksToFilter);
-    let filteredNetworksWundefined = filteredNetworks.filter(
-      (x) => x !== undefined
-    );
-    // console.log('fNetworks ',filteredNetworksWundefined) // it appears undefined elements
-    let filteredNodes = filteredNetworksWundefined.filter((node) =>
-      filter.includes(node.subgroup)
-    ); // do it to have multiple subgroups inputs
+    // A node is shown when it is a selected network or sits on one, and its
+    // subgroup is ticked. hostNetwork lives on the rendered node (bridge
+    // endpoints carry their host directly), so filtering an endpoint away is
+    // the same test as filtering its bridge.
+    const netSet = new Set(blockchainFilter);
+    const subSet = new Set(filter);
+    const filteredNodes = nodes.filter((node) => {
+      if (!subSet.has(node.subgroup)) return false;
+      if (node.group === 0) return netSet.has(node.id);
+      const host = node.hostNetwork || primaryHostOf(node);
+      return netSet.has(host) || netSet.has(node.id);
+    });
 
-    const finalNodesIds = filteredNodes.map((x) => x.id);
-    let filteredLinks = links.reduce((filteredLinks: any[], link: any) => {
-      if (
-        finalNodesIds.includes(link.target.id ? link.target.id : link.target) &&
-        finalNodesIds.includes(link.source.id ? link.source.id : link.source)
-      ) {
-        filteredLinks.push(link);
-      }
-      return filteredLinks;
-    }, []);
+    // Keep a link only when both endpoints survived. d3 replaces ids with
+    // node objects once the graph is running, so normalise both shapes.
+    const ids = new Set(filteredNodes.map((x) => x.id));
+    const idOf = (x: any) => (x && x.id ? x.id : x);
+    const filteredLinks = links.filter(
+      (l: any) => ids.has(idOf(l.source)) && ids.has(idOf(l.target))
+    );
     return [filteredNodes, filteredLinks];
   }
 
@@ -239,6 +246,8 @@ function Map(props) {
         switch (link.type) {
           case "bridge":
             return 1.0;
+          case "bridge-link":
+            return 1.4;
           case "related":
             return 0.8;
           case "hosted-on":
@@ -254,6 +263,8 @@ function Map(props) {
         switch (link.type) {
           case "bridge":
             return "#e000ca";
+          case "bridge-link":
+            return "#ff7ae0"; // the span across the gap between clusters
           case "related":
             return "#9b8cff";
           case "hosted-on":
@@ -283,8 +294,61 @@ function Map(props) {
       .d3Force("link")
       // .distance(100);
       .distance((link) => (link.distance ? link.distance : 100));
-    // Play with forces
-    // graph2.d3Force('charge').strength(-300);
+
+    // ---- Spatial clustering ------------------------------------------------
+    // Each network owns a spot on a Fibonacci sphere, and its children are
+    // pulled toward that spot with a weak x/y/z spring. Networks stay pinned
+    // (they ARE the anchors); members drift, so bridge endpoints sit near the
+    // edge of their network's cluster and the bridge-link stretches across
+    // the gap. forceX/Y/Z come from d3-force-3d, which ships inside
+    // 3d-force-graph's own dependency tree — no new package.
+    const networkIds = nodes.filter((n) => n.group === 0).map((n) => n.id);
+    const anchors = anchorPositions(networkIds);
+    const ANCHOR_STRENGTH = 0.3; // tuned: cluster drift ~150 vs ~450 anchor separation
+
+    // Pin each network at its anchor: no drift, fixed coords.
+    for (const n of filteredNodes as any[]) {
+      if (n.group === 0) {
+        const a = anchors.get(n.id);
+        if (a) { n.fx = a.x; n.fy = a.y; n.fz = a.z; }
+      }
+    }
+
+    const hostOf = (n: any): string => {
+      if (n.group === 0) return n.id;
+      if (n.hostNetwork) return n.hostNetwork;
+      return primaryHostOf(n);
+    };
+
+    if (anchors.size) {
+      const anchorOf = (n: any) => anchors.get(hostOf(n));
+      const strengthOf = (n: any) => (anchorOf(n) ? ANCHOR_STRENGTH : 0);
+      graph2.d3Force(
+        "x",
+        forceX((n: any) => anchorOf(n)?.x ?? 0).strength(strengthOf)
+      );
+      graph2.d3Force(
+        "y",
+        forceY((n: any) => anchorOf(n)?.y ?? 0).strength(strengthOf)
+      );
+      graph2.d3Force(
+        "z",
+        forceZ((n: any) => anchorOf(n)?.z ?? 0).strength(strengthOf)
+      );
+      graph2.d3ReheatSimulation();
+    }
+
+    // ---- Resize ------------------------------------------------------------
+    // three-render-objects takes window.innerWidth/innerHeight once at
+    // construction and only changes size when width()/height() are called.
+    // The window listener keeps the canvas in step with the browser window
+    // (reading the container would be circular: the graph writes its own
+    // pixel size into it).
+    const onResize = () => {
+      graph2.width(window.innerWidth).height(window.innerHeight);
+    };
+    window.addEventListener("resize", onResize);
+    (graph2 as any).__resizeHandler = onResize;
 
     setLoading(false);
     zoomOut();
@@ -338,12 +402,16 @@ function Map(props) {
           <em>reaches network</em>
         </div>
         <div className="link-legend-row">
+          <span className="link-swatch link-swatch--bridgelink" /> bridge
+          endpoint → endpoint <em>spans the gap</em>
+        </div>
+        <div className="link-legend-row">
           <span className="link-swatch link-swatch--related" /> dapp → dapp
           <em>related</em>
         </div>
         <div className="link-legend-row link-legend-row--gap">
-          <span className="halo-demo" /> halo size + gold arc = 24 h
-          on-chain activity (log scale)
+          <span className="halo-demo" /> arc sweep + colour = 24 h on-chain
+          activity (log scale)
         </div>
       </div>
     </div>
