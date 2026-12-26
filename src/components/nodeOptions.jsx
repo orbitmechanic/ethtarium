@@ -124,6 +124,15 @@ export default function NodeOptions(props) {
               ))}
             </div>
           ) : null}
+          {props.nodeSelectedData && props.nodeSelectedData.activity ? (
+            <div className="node-links node-links--activity">
+              <p className="node-link-line">
+                On-chain activity (24 h, {props.nodeSelectedData.activity.asOf}):{" "}
+                {props.nodeSelectedData.activity.addresses.toLocaleString("en-US")} addresses ·{" "}
+                {props.nodeSelectedData.activity.transfers.toLocaleString("en-US")} transfers
+              </p>
+            </div>
+          ) : null}
         </div>
         :null}
             {assets && assets.length?

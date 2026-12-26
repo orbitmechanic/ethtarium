@@ -8,6 +8,7 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 
 import { getNode, getNodesNetworks } from "../helpers/mapHelpers";
 import { resolveMiniImage } from "../helpers/images";
+import { activityScale, activityPercentile, buildActivityHalo } from "../helpers/activityVisuals";
 import type { Node, Link, Any } from "../types";
 
 function allSubgroups(): string[] {
@@ -152,9 +153,18 @@ function Map(props) {
     const graph2 = (ForceGraph3D as any)()(spaceHolder)
       // .nodeRelSize(node => node.group===0? 100 : 4) // not working!!
       .backgroundColor('#0c002e')  // changes the bg color
-      .nodeLabel("label") // show label on hover
+      // show label + measured activity on hover
+      .nodeLabel((node: any) => {
+        const a = node.activity;
+        if (!a) return node.label || node.id;
+        const n = (v: number) => v.toLocaleString("en-US");
+        return (
+          `${node.label || node.id}<br/>` +
+          `<small>${n(a.addresses)} addresses · ${n(a.transfers)} transfers · 24 h (as of ${a.asOf})</small>`
+        );
+      })
       // .nodeAutoColorBy('group') // Color by group attr
-      // Images as sprites
+      // Images as sprites, sized by on-chain activity; halo ring = percentile
       .nodeThreeObject((node: any) => {
         const imageUrl = resolveMiniImage(node && node.img);
 
@@ -163,13 +173,27 @@ function Map(props) {
           map: imgTexture,
           color: 0xffffff,
         });
-        const sprite = new THREE.Sprite(material); // fetch Gecko data and add here? at least test it!
-        if (node.group === 0) {
-          sprite.scale.set(60, 60, 1);
-        } else {
-          sprite.scale.set(32, 32, 1);
+        const sprite = new THREE.Sprite(material);
+
+        // Activity channels (see helpers/activityVisuals.ts):
+        //   size   — log-scaled sprite, magnitude of daily addresses
+        //   halo   — arc ring, percentile rank within the field
+        const BASE = node.group === 0 ? 60 : 32;
+        const scale = activityScale(node.activity);
+        const size = BASE * scale;
+
+        // Halo rides behind the sprite; constant-thickness arc, additive.
+        // Networks get a visible ring only when measured (they aren't), so
+        // for group 0 we skip — their identity is the map's fixed furniture.
+        if (node.group !== 0 && node.activity) {
+          const pct = activityPercentile(node.activity);
+          const halo = buildActivityHalo(pct, size * 0.62, "#e0c987");
+          if (halo) {
+            sprite.add(halo);
+          }
         }
 
+        sprite.scale.set(size, size, 1);
         return sprite;
       })
       // Effects and text on hover
@@ -313,6 +337,10 @@ function Map(props) {
         <div className="link-legend-row">
           <span className="link-swatch link-swatch--related" /> dapp → dapp
           <em>related</em>
+        </div>
+        <div className="link-legend-row link-legend-row--gap">
+          <span className="halo-demo" /> halo size + gold arc = 24 h
+          on-chain activity (log scale)
         </div>
       </div>
     </div>

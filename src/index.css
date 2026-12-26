@@ -240,6 +240,25 @@ body {
   );
 }
 
+/* Activity legend: the gold arc + size cue. */
+.link-legend-row--gap {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(155, 140, 255, 0.25);
+}
+
+.halo-demo {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(155, 140, 255, 0.35) 40%, transparent 45%);
+  border: 2px solid rgba(224, 201, 135, 0.9);
+  border-right-color: transparent; /* the "arc" look: partial sweep */
+  transform: rotate(45deg);
+  flex: none;
+}
+
 /* Link summary on the node card ("runs on …", "bridges …"). */
 .node-links {
   margin: 4px 0 8px;
@@ -254,4 +273,8 @@ body {
   margin: 2px 0;
   font-size: 13px;
   color: #e8e4ff;
+}
+
+.node-links--activity {
+  border-left-color: #e0c987;
 }

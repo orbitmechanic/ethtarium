@@ -18,6 +18,22 @@ export type GraphNode = {
   search?: string;
   widget?: string;
   contract?: string;
+  /**
+   * Measured on-chain activity for the node's Ethereum token contract:
+   * ERC-20 Transfer events over 24 h (see scripts/measure-activity.mjs).
+   * Absent = not measured (networks, bridges, apps without a token here).
+   */
+  activity?: Activity;
+};
+
+/** 24 h on-chain activity snapshot for one node. */
+export type Activity = {
+  /** Distinct addresses in Transfer from/to over the window. */
+  addresses: number;
+  /** Transfer event count over the window. */
+  transfers: number;
+  /** Measurement date, ISO (YYYY-MM-DD). */
+  asOf: string;
 };
 
 /**
