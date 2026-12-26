@@ -20,9 +20,32 @@ export type GraphNode = {
   contract?: string;
 };
 
+/**
+ * Every edge runs from the more foundational end to the more dependent one:
+ *
+ *  - "hosted-on": source = network, target = project.        network → project
+ *      "this project runs on this network"
+ *  - "bridge":    source = network, target = bridge.         network → bridge
+ *      "this bridge reaches this network". A bridge lists every network it
+ *      spans, so a bridge joining two chains is the path
+ *      network ← bridge → network (two edges of type "bridge").
+ *  - "related":   source = parent dapp, target = child dapp.  dapp → dapp
+ *      e.g. Maker → Dai (Maker issues Dai).
+ *
+ * `primary: true` marks the canonical network for a node that sits on several
+ * (chainlink is on four). getNetwork()/getExplorer() read it, so the answer no
+ * longer depends on the order of this array.
+ */
+export type LinkType = "hosted-on" | "bridge" | "related";
+
 export type GraphLink = {
-  target: any;
+  /** Network, or the parent dapp ("related"). */
   source: any;
+  /** The project / bridge / child dapp this edge points at. */
+  target: any;
+  type: LinkType;
+  /** Canonical network for a node reachable from several. */
+  primary?: boolean;
   strength?: number;
   distance?: number;
   curvature?: number;

@@ -75,6 +75,29 @@ Alchemy/Infura URL to raise the limits. (Zapper's API was shut down on 3 August
 - `src/types.ts` — shared dataset types.
 - `scripts/setup-https.sh` — mkcert wrapper.
 
+## Edge model
+
+Every line in the graph runs from the more foundational end to the more
+dependent one, and carries a `type` (see `src/types.ts`):
+
+| `type` | direction | meaning |
+| --- | --- | --- |
+| `hosted-on` | network → project | the project runs on that network |
+| `bridge` | network → bridge | the bridge reaches that network |
+| `related` | parent dapp → child dapp | direct relationship (Maker → Dai) |
+
+A bridge that joins two chains is therefore the two-edge path
+network ← bridge → network — the bridge node lists every network it spans.
+
+`primary: true` marks the canonical network for a node that sits on several
+(Chainlink is on four). `getPrimaryNetwork()`/`getExplorer()` read that flag, so
+the answer no longer depends on the order of the links array.
+
+Edges are styled by type in `map.tsx`: dim lines for `hosted-on`, magenta for
+`bridge`, dashed violet for `related`, with arrows on `hosted-on` pointing
+network → project. A legend sits bottom-left; the node card lists the
+relationship in words ("Connext bridges Ethereum ↔ xDai ↔ Polygon").
+
 ## Notes on the revival (2026)
 
 This repository is a 2021 Create React App project. It was upgraded to Vite 8

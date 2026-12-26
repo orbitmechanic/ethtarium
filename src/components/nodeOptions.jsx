@@ -13,7 +13,7 @@ import { makeStyles } from '@material-ui/core/styles';
 import List from '@material-ui/core/List';
 import ListItem from '@material-ui/core/ListItem';
 import {getWalletTokens} from '../helpers/zerionHelpers';
-import {fetchGeckoData, getExplorer} from '../helpers/mapHelpers';
+import {fetchGeckoData, getExplorer, describeLinks} from '../helpers/mapHelpers';
 import {resolveMiniImage} from '../helpers/images';
 
 const useStyles = makeStyles({
@@ -117,6 +117,13 @@ export default function NodeOptions(props) {
           <a href={props.nodeSelectedData.url} style={{color:'white'}} rel="noreferrer" target="_blank">{props.nodeSelectedData.url}</a>
           <LinkIcon />
           </p>
+          {describeLinks(props.nodeSelected).length ? (
+            <div className="node-links">
+              {describeLinks(props.nodeSelected).map((line) => (
+                <p key={line} className="node-link-line">{line}</p>
+              ))}
+            </div>
+          ) : null}
         </div>
         :null}
             {assets && assets.length?

@@ -58,27 +58,40 @@ export default function AddNode(props) {
       links2.rotation= 10
     }
 
+    // Edge format (see types.ts): source = the more foundational end.
+    //   hosted-on : network  -> project
+    //   bridge    : network  -> bridge   (one edge per network it spans)
+    //   related   : parent dapp -> child dapp
     if(group === 0){
-      links.target =  document.getElementById('nodeId').value
+      // a new network: it is a child of whatever network connects to it
       links.source = document.getElementById('nodeOther').innerHTML.toLowerCase()
+      links.target = document.getElementById('nodeId').value
+      links.type = 'hosted-on'
       links.distance = 40
-    }else if(group ===1){
-      links.target = document.getElementById('nodeBridge1').innerHTML.toLowerCase()
-      links.source = document.getElementById('nodeId').value
+    }else if(group === 1){
+      // a bridge lists every network it reaches: network -> bridge
+      links.source = document.getElementById('nodeBridge1').innerHTML.toLowerCase()
+      links.target = document.getElementById('nodeId').value
+      links.type = 'bridge'
       links.distance = 100
       links.contract1 = document.getElementById('nodeContract1').value
 
-      links2.target = document.getElementById('nodeBridge2').innerHTML.toLowerCase()
-      links2.source = document.getElementById('nodeId').value
+      links2.source = document.getElementById('nodeBridge2').innerHTML.toLowerCase()
+      links2.target = document.getElementById('nodeId').value
+      links2.type = 'bridge'
       links2.distance = 100
       links2.contract2 = document.getElementById('nodeContract2').value
     }else{
-      links.target = document.getElementById('nodeNetwork').innerHTML.toLowerCase()
-      links.source = document.getElementById('nodeId').value
+      // a dapp on a network, plus an optional related dapp
+      links.source = document.getElementById('nodeNetwork').innerHTML.toLowerCase()
+      links.target = document.getElementById('nodeId').value
+      links.type = 'hosted-on'
+      links.primary = true
       links.distance = 40
 
-      links2.target = document.getElementById('nodeOther').innerHTML.toLowerCase()
-      links2.source = document.getElementById('nodeId').value
+      links2.source = document.getElementById('nodeOther').innerHTML.toLowerCase()
+      links2.target = document.getElementById('nodeId').value
+      links2.type = 'related'
       links2.distance = 40
     }
 

@@ -17,12 +17,12 @@ function allSubgroups(): string[] {
 }
 
 function Map(props) {
-  let blockchains = nodes.filter(
-    (x) => x.group === 0 && x.subgroup === "chain"
-  );
-  let blockchainNames = blockchains.map((x) => x.id);
-  let sides = nodes.filter((x) => x.subgroup === "sidechain");
-  let sidechains = sides.map((x) => x.id);
+  // All group-0 nodes are networks: chains, sidechains AND rollups. The 2021
+  // code only listed "chain" (Ethereum, Bitcoin, BSC) and bolted sidechains on
+  // separately, which dropped Optimism (a rollup) and its children entirely.
+  let blockchainNames = nodes
+    .filter((x) => x.group === 0)
+    .map((x) => x.id);
   // Start with every category turned on so the whole galaxy is visible on
   // load; the drawer's checkboxes narrow it down. (The 2021 default was
   // ["chain"], which showed only Ethereum / Bitcoin / BSC.)
@@ -84,12 +84,9 @@ function Map(props) {
   });
 
   function filterNodes() {
-    let networksToFilter;
-    if (filter.includes("sidechain")) {
-      networksToFilter = blockchainFilter.concat(sidechains);
-    } else {
-      networksToFilter = blockchainFilter;
-    }
+    // blockchainFilter already holds every network id (chains, sidechains and
+    // rollups); the subgroup check below decides what is actually shown.
+    let networksToFilter = blockchainFilter;
     let filteredNetworks = getNodesNetworks(networksToFilter);
     let filteredNetworksWundefined = filteredNetworks.filter(
       (x) => x !== undefined
@@ -210,10 +207,43 @@ function Map(props) {
         hoverNode = node || null;
         updateHighlight();
       })
-      .linkWidth((link) => (highlightLinks.has(link) ? 0.5 : 0.8))
+      .linkWidth((link: any) => {
+        if (highlightLinks.has(link)) return 1.2;
+        switch (link.type) {
+          case "bridge":
+            return 1.0;
+          case "related":
+            return 0.8;
+          case "hosted-on":
+          default:
+            return 0.4;
+        }
+      })
       .linkCurvature("curvature")
       .linkCurveRotation("rotation")
-      .linkDirectionalParticles((link) => (highlightLinks.has(link) ? 3 : 0))
+      // Edge type is visible: hosted-on (dim), bridge (magenta), related (violet).
+      .linkColor((link: any) => {
+        if (highlightLinks.has(link)) return "#ffffff";
+        switch (link.type) {
+          case "bridge":
+            return "#e000ca";
+          case "related":
+            return "#9b8cff";
+          case "hosted-on":
+          default:
+            return "#3d2e6b";
+        }
+      })
+      .linkLabel((link: any) => {
+        const from = link.source && link.source.id ? link.source.id : link.source;
+        const to = link.target && link.target.id ? link.target.id : link.target;
+        return `${from} \u2192 ${to} (${link.type || "hosted-on"})`;
+      })
+      // Arrows point parent -> child so "runs on" reads in the right direction.
+      .linkDirectionalArrowLength((link: any) => (link.type === "hosted-on" ? 4 : 0))
+      .linkDirectionalArrowRelPos(1)
+      .linkDirectionalArrowColor(() => "#9b8cff")
+      .linkDirectionalParticles((link: any) => (highlightLinks.has(link) ? 3 : 0))
       .linkDirectionalParticleWidth(3)
 
       // Graph it
@@ -269,6 +299,22 @@ function Map(props) {
       ) : (
         <div id="3d-graph"></div>
       )}
+
+      {/* Edge legend: what the lines mean and which way they point. */}
+      <div className="link-legend" aria-label="Edge legend">
+        <div className="link-legend-row">
+          <span className="link-swatch link-swatch--hosted" /> network → project
+          <em>runs on</em>
+        </div>
+        <div className="link-legend-row">
+          <span className="link-swatch link-swatch--bridge" /> network → bridge
+          <em>reaches network</em>
+        </div>
+        <div className="link-legend-row">
+          <span className="link-swatch link-swatch--related" /> dapp → dapp
+          <em>related</em>
+        </div>
+      </div>
     </div>
   );
 }
