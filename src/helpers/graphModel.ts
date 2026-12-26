@@ -197,15 +197,17 @@ export function selectableNodeId(id: string): string {
 // Cluster anchors — where each network sits in 3D.
 // ---------------------------------------------------------------------------
 
-/** Deterministic network anchor positions on a Fibonacci sphere. */
+/**
+ * Deterministic network anchor positions on a Fibonacci sphere.
+ * Anchors are the CENTRE of each network cluster; member homes are spread
+ * around that centre by cloudHomes() in this file.
+ */
 export function anchorPositions(networkIds: string[]): Map<string, { x: number; y: number; z: number }> {
   const out = new Map<string, { x: number; y: number; z: number }>();
   const n = networkIds.length;
-  // Sphere radius. Tuned with the anchor spring (ANCHOR_STRENGTH in map.tsx):
-  // 5 networks → ~447 between anchors vs ~150 mean member drift, so each
-  // cluster stays distinct with space between for bridge spans. Scales up
-  // automatically when more networks enter the dataset.
-  const R = 500;
+  // Sphere radius: the CLUSTER SEPARATION. Scales up as the dataset grows
+  // so hundreds-of-nodes clusters still have open space between them.
+  const R = 850;
   for (let i = 0; i < n; i++) {
     // Fibonacci sphere: golden-angle spiral, evenly spaced on the sphere.
     const y = n === 1 ? 0 : 1 - (i / (n - 1)) * 2;
@@ -231,4 +233,124 @@ export function primaryHostOf(n: GNode): string {
     if (idOf(l.target) === base && l.primary) return idOf(l.source);
   }
   return hosts[0] || "";
+}
+
+// ---------------------------------------------------------------------------
+// Cluster cloud homes — per-node 3D "home position" inside its network's
+// cluster. Without these, every member is pulled toward one shared anchor
+// point and small star clusters collapse into a flat disc.
+// ---------------------------------------------------------------------------
+
+/** 32-bit FNV-1a variant, salted; returns [0, 1). Deterministic per (id, salt). */
+function h32(str: string, salt: number): number {
+  let h = (2166136261 ^ salt) >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Random-looking rotation matrix, seeded by the network id. Gives each
+ *  cluster its own random orientation so adjacent clouds don't align. */
+function rotFromHash(seed: string): number[][] {
+  const a = h32(seed, 11) * Math.PI * 2;
+  const b = Math.acos(2 * h32(seed, 12) - 1);
+  const g = h32(seed, 13) * Math.PI * 2;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const cb = Math.cos(b), sb = Math.sin(b);
+  const cg = Math.cos(g), sg = Math.sin(g);
+  return [
+    [ca * cb * cg - sa * sg, -ca * cb * sg - sa * cg, ca * sb],
+    [sa * cb * cg + ca * sg, -sa * cb * sg + ca * cg, sa * sb],
+    [-sb * cg, sb * sg, cb],
+  ];
+}
+
+/** Evenly spread sphere directions. For n <= 4 use a tetrahedron vertex —
+ *  Vogel/Fibonacci points for n=3 sum to zero and lie in one plane. */
+const TETRA: number[][] = [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(v =>
+  v.map(x => x / Math.sqrt(3))
+);
+
+function cloudDir(i: number, n: number, nodeId: string): number[] {
+  if (n <= 4) return TETRA[i % 4];
+  const y = 1 - (2 * (i + 0.5)) / n;
+  const rr = Math.sqrt(Math.max(0, 1 - y * y));
+  const th = i * 2.399963229728653;
+  // per-node jitter breaks azimuthal symmetry so neighbours don't align
+  const jAz = (h32(nodeId, 21) - 0.5) * 0.9;
+  const jLat = (h32(nodeId, 22) - 0.5) * 0.5;
+  return [
+    Math.cos(th + jAz) * rr,
+    Math.max(-0.98, Math.min(0.98, y + jLat)),
+    Math.sin(th + jAz) * rr,
+  ];
+}
+
+const applyRot = (R: number[][], v: number[]) => [
+  R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2],
+  R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2],
+  R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2],
+];
+
+/**
+ * Compute the home position of every rendered node:
+ *  - networks sit at their anchor (cloud centre),
+ *  - members get a deterministic position on a cloud sphere around that
+ *    anchor, radius growing with population (volume ∝ member count).
+ * Returns: homes (id → pos), and the per-network cloud radius.
+ */
+export function cloudHomes(graphNodes: GNode[]): {
+  homes: Map<string, { x: number; y: number; z: number }>;
+  centres: Map<string, { x: number; y: number; z: number }>;
+  radii: Map<string, number>;
+} {
+  const homes = new Map<string, { x: number; y: number; z: number }>();
+  const centres = new Map<string, { x: number; y: number; z: number }>();
+  const radii = new Map<string, number>();
+
+  const anchors = anchorPositions(graphNodes.filter(n => n.group === 0).map(n => n.id));
+
+  // group members by primary host
+  const byHost = new Map<string, GNode[]>();
+  for (const n of graphNodes) {
+    if (n.group === 0) { homes.set(n.id, anchors.get(n.id)!); continue; }
+    const h = primaryHostOf(n);
+    if (!anchors.has(h)) continue;
+    const arr = byHost.get(h) || [];
+    arr.push(n);
+    byHost.set(h, arr);
+  }
+
+  const BASE_R = 120;
+  for (const [h, ms] of byHost) {
+    const a = anchors.get(h)!;
+    ms.sort((x, y) => (x.id < y.id ? -1 : 1));
+    // Floor of 170: a 3-4 member cloud at cbrt-scaled radius would be ~170
+    // anyway, but the floor guarantees even tiny networks read as balls.
+    const r = Math.max(170, BASE_R * Math.cbrt(ms.length));
+    radii.set(h, r);
+    const R = rotFromHash(h);
+    ms.forEach((m, i) => {
+      const o = applyRot(R, cloudDir(i, ms.length, m.id));
+      homes.set(m.id, { x: a.x + o[0] * r, y: a.y + o[1] * r, z: a.z + o[2] * r });
+    });
+    centres.set(h, a);
+  }
+  return { homes, centres, radii };
+}
+
+/** Rest length for a bridge-link edge: about half the separation between the
+ *  two networks it spans, so the span crosses the open gap between clusters. */
+export function bridgeLinkRest(link: Link, anchors: Map<string, {x:number;y:number;z:number}>): number {
+  const hs = String(idOf(link.source)).split("__")[1];
+  const ht = String(idOf(link.target)).split("__")[1];
+  const a = anchors.get(hs);
+  const b = anchors.get(ht);
+  if (!a || !b) return 400;
+  return 0.55 * Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }

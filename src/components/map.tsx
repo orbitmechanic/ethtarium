@@ -6,8 +6,10 @@ import {
   anchorPositions,
   primaryHostOf,
   selectableNodeId,
+  cloudHomes,
+  bridgeLinkRest,
 } from "../helpers/graphModel";
-import { forceX, forceY, forceZ } from "d3-force-3d";
+import { forceX, forceY, forceZ, forceCollide } from "d3-force-3d";
 import ForceGraph3D from "3d-force-graph";
 import Filters from "./filters";
 import * as THREE from "three";
@@ -163,7 +165,10 @@ function Map(props) {
     // VR (needs 3d-force-graph-vr package)
     // replace ForceGraph3D with ForceGraphVR()
 
-    const graph2 = (ForceGraph3D as any)()(spaceHolder)
+    // controlType "fly": free-flight camera (WASD move, R|F up|down,
+    // Q|E roll, arrows pitch/yaw, mouse-drag looks). Built into
+    // three-render-objects — no new dependency.
+    const graph2 = (ForceGraph3D as any)()(spaceHolder, { controlType: "fly" })
       // .nodeRelSize(node => node.group===0? 100 : 4) // not working!!
       .backgroundColor('#0c002e')  // changes the bg color
       // show label + measured activity on hover
@@ -289,54 +294,123 @@ function Map(props) {
 
     graph2.onBackgroundClick(zoomOut);
 
-    //Force distance
-    graph2
-      .d3Force("link")
-      // .distance(100);
-      .distance((link) => (link.distance ? link.distance : 100));
+    // Free-flight tuning: three-render-objects' defaults (300 u/s, roll π/6)
+    // assume small scenes. Movement speed is scaled to the ~2600-unit
+    // cluster sphere; dragToLook frees the mouse from a look key.
+    const controls = graph2.controls();
+    if (controls) {
+      controls.movementSpeed = 320;
+      controls.rollSpeed = 1.0;
+      controls.dragToLook = true;
+    }
+
+    // While typing in the drawer's search box or checkboxes, WASD must not
+    // move the camera. FlyControls listens on window in the bubble phase, so
+    // a capture-phase listener gets the event first and flips the controls
+    // off whenever focus sits in an editable field.
+    if (controls) {
+      const keyGuard = (e: KeyboardEvent) => {
+        if (e.type !== "keydown") return;
+        const t = e.target as HTMLElement | null;
+        const typing = !!t?.closest?.("input, textarea, select, [contenteditable]");
+        controls.enabled = !typing;
+      };
+      window.addEventListener("keydown", keyGuard, true);
+      (graph2 as any).__keyGuard = keyGuard; // teardown handle
+    }
+
+    // Frame the whole cluster sphere. three-forcegraph's auto-framing assumes
+    // cbrt(N)·170 distance, which lands the camera INSIDE a clustered layout
+    // (the "too close" effect) — set an explicit viewpoint instead.
+    graph2.cameraPosition({ x: 0, y: 1400, z: 4600 }, { x: 0, y: 0, z: 0 }, 0);
 
     // ---- Spatial clustering ------------------------------------------------
-    // Each network owns a spot on a Fibonacci sphere, and its children are
-    // pulled toward that spot with a weak x/y/z spring. Networks stay pinned
-    // (they ARE the anchors); members drift, so bridge endpoints sit near the
-    // edge of their network's cluster and the bridge-link stretches across
-    // the gap. forceX/Y/Z come from d3-force-3d, which ships inside
-    // 3d-force-graph's own dependency tree — no new package.
-    const networkIds = nodes.filter((n) => n.group === 0).map((n) => n.id);
-    const anchors = anchorPositions(networkIds);
-    const ANCHOR_STRENGTH = 0.3; // tuned: cluster drift ~150 vs ~450 anchor separation
+    // Every node gets its OWN home position on a sphere around its network's
+    // centre (cloudHomes). Pulling everything toward one shared anchor point
+    // collapses clusters into flat discs; individual homes give each cloud
+    // real volume. A spring holds nodes at their homes, pairwise repulsion
+    // (charge) and collision stop clumping, and a soft radial "balloon"
+    // field pushes nodes off the cloud core and reels in strays past the
+    // shell. Networks are pinned at the cloud centres.
+    const homes = cloudHomes(filteredNodes as any[]);
+    const CLOUD_SPRING = 1.0;
+    const homeOf = (n: any) => homes.homes.get(n.id);
 
-    // Pin each network at its anchor: no drift, fixed coords.
     for (const n of filteredNodes as any[]) {
-      if (n.group === 0) {
-        const a = anchors.get(n.id);
-        if (a) { n.fx = a.x; n.fy = a.y; n.fz = a.z; }
+      const h = homeOf(n);
+      if (h) { n.x = h.x; n.y = h.y; n.z = h.z; } // start near the final layout
+      if (n.group === 0) { n.fx = h.x; n.fy = h.y; n.fz = h.z; } // networks pinned
+    }
+
+    const strengthOf = (n: any) => (homeOf(n) ? CLOUD_SPRING : 0);
+    graph2.d3Force("x", forceX((n: any) => homeOf(n)?.x ?? 0).strength(strengthOf));
+    graph2.d3Force("y", forceY((n: any) => homeOf(n)?.y ?? 0).strength(strengthOf));
+    graph2.d3Force("z", forceZ((n: any) => homeOf(n)?.z ?? 0).strength(strengthOf));
+
+    // per-node repulsion + collision: no two sprites share the same spot
+    graph2.d3Force("charge").strength(-120).distanceMax(800);
+    graph2.d3Force("collide", forceCollide((n: any) => (n.group === 0 ? 35 : 16)));
+
+    // Balloon field: outward push below 55% of the cloud radius, inward pull
+    // beyond the radius — nodes populate the whole ball, not just the skin.
+    // Precomputed once; the force closure only iterates this flat array.
+    // (No `new Map` here: this component is itself named Map.)
+    const balloonMeta: { n: any; centre: any; radius: number }[] = [];
+    for (const n of filteredNodes as any[]) {
+      if (n.group === 0) continue;
+      const host = primaryHostOf(n);
+      const radius = homes.radii.get(host) || 0;
+      const centre = homes.centres.get(host);
+      if (!centre || !radius) continue;
+      balloonMeta.push({ n, centre, radius });
+    }
+    graph2.d3Force("balloon", (alpha: number) => {
+      for (const { n, centre, radius } of balloonMeta) {
+        const dx = n.x - centre.x, dy = n.y - centre.y, dz = n.z - centre.z;
+        const r = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        if (r < radius * 0.55) {
+          const k = 2 * (1 - r / (radius * 0.55));
+          n.vx += (dx / r) * k * alpha;
+          n.vy += (dy / r) * k * alpha;
+          n.vz += (dz / r) * k * alpha;
+        } else if (r > radius) {
+          const k = 4 * ((r - radius) / radius);
+          n.vx -= (dx / r) * k * alpha;
+          n.vy -= (dy / r) * k * alpha;
+          n.vz -= (dz / r) * k * alpha;
+        }
       }
-    }
+    });
 
-    const hostOf = (n: any): string => {
-      if (n.group === 0) return n.id;
-      if (n.hostNetwork) return n.hostNetwork;
-      return primaryHostOf(n);
+    graph2.d3ReheatSimulation();
+
+    // Force distance — rest lengths matched to the cloud geometry. Edges
+    // into a node's PRIMARY cloud rest at that cloud's radius (the distance
+    // the node actually sits from its centre); cross-cloud edges (secondary
+    // hosts, bridge-links) rest at a fraction of the gap they span. Without
+    // this, the original ~100-unit rest lengths drag members back toward a
+    // flat clump around the anchor and defeat the 3D layout.
+    const anchors = anchorPositions(nodes.filter((n) => n.group === 0).map((n) => n.id));
+    const idOf = (x: any) => (x && x.id ? x.id : x);
+    // id → node lookup (plain object: this component shadows `Map`)
+    const byId: Record<string, any> = {};
+    for (const n of nodes as any[]) byId[n.id] = n;
+    const restFor = (l: any): number => {
+      if (l.type === "bridge-link") return bridgeLinkRest(l, anchors);
+      const t = byId.get(idOf(l.target));
+      if (t && (l.type === "hosted-on" || l.type === "bridge")) {
+        const tHost = primaryHostOf(t);
+        if (tHost === idOf(l.source)) {
+          return homes.radii.get(tHost) || l.distance || 100;
+        }
+        // secondary host / cross-cloud edge: span between the two clouds
+        const a = anchors.get(idOf(l.source));
+        const b = anchors.get(tHost);
+        if (a && b) return 0.7 * Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      }
+      return l.distance || 100;
     };
-
-    if (anchors.size) {
-      const anchorOf = (n: any) => anchors.get(hostOf(n));
-      const strengthOf = (n: any) => (anchorOf(n) ? ANCHOR_STRENGTH : 0);
-      graph2.d3Force(
-        "x",
-        forceX((n: any) => anchorOf(n)?.x ?? 0).strength(strengthOf)
-      );
-      graph2.d3Force(
-        "y",
-        forceY((n: any) => anchorOf(n)?.y ?? 0).strength(strengthOf)
-      );
-      graph2.d3Force(
-        "z",
-        forceZ((n: any) => anchorOf(n)?.z ?? 0).strength(strengthOf)
-      );
-      graph2.d3ReheatSimulation();
-    }
+    graph2.d3Force("link").distance(restFor);
 
     // ---- Resize ------------------------------------------------------------
     // three-render-objects takes window.innerWidth/innerHeight once at
@@ -355,8 +429,9 @@ function Map(props) {
     return graph2;
 
     function zoomOut() {
-      //graph2.onEngineStop(() => graph2.zoomToFit(100)); // Make this to Fit when mouse is out the map
-      graph2.zoomToFit(100);
+      // 300 px breathing room; the default (10 px) framed the sphere
+      // edge-to-edge and read as "camera too close".
+      graph2.zoomToFit(100, 300);
     }
 
     function updateHighlight() {
