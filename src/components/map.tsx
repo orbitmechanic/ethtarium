@@ -8,7 +8,7 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 
 import { getNode, getNodesNetworks } from "../helpers/mapHelpers";
 import { resolveMiniImage } from "../helpers/images";
-import { activityScale, activityPercentile, buildActivityHalo } from "../helpers/activityVisuals";
+import { activityPercentile, buildActivityHalo } from "../helpers/activityVisuals";
 import type { Node, Link, Any } from "../types";
 
 function allSubgroups(): string[] {
@@ -175,25 +175,21 @@ function Map(props) {
         });
         const sprite = new THREE.Sprite(material);
 
-        // Activity channels (see helpers/activityVisuals.ts):
-        //   size   — log-scaled sprite, magnitude of daily addresses
-        //   halo   — arc ring, percentile rank within the field
+        // Activity halo (see helpers/activityVisuals.ts): a camera-facing arc
+        // ring around the sprite, sweeping the node's percentile of the
+        // measured 24 h field. Size stays constant — perspective kills size
+        // as a channel in a 3D camera.
         const BASE = node.group === 0 ? 60 : 32;
-        const scale = activityScale(node.activity);
-        const size = BASE * scale;
 
-        // Halo rides behind the sprite; constant-thickness arc, additive.
-        // Networks get a visible ring only when measured (they aren't), so
-        // for group 0 we skip — their identity is the map's fixed furniture.
         if (node.group !== 0 && node.activity) {
           const pct = activityPercentile(node.activity);
-          const halo = buildActivityHalo(pct, size * 0.62, "#e0c987");
+          const halo = buildActivityHalo(pct, BASE);
           if (halo) {
             sprite.add(halo);
           }
         }
 
-        sprite.scale.set(size, size, 1);
+        sprite.scale.set(BASE, BASE, 1);
         return sprite;
       })
       // Effects and text on hover

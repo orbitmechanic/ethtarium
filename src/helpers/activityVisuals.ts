@@ -1,100 +1,111 @@
 // Activity visualisation for the 3D map.
 //
-// Two channels encode on-chain activity (see types.ts `Activity`, measured by
+// One channel encodes on-chain activity (see types.ts `Activity`, measured by
 // scripts/measure-activity.mjs):
 //
-//   1. SIZE   — the node sprite scales with log(activity addresses). Magnitude
-//               channel. Log transform is mandatory: the measured range spans
-//               ~5 orders of magnitude (ZeroSwap 0 → Tether 176,614), linear
-//               sizing would flatten everything below USDC to invisibility.
-//   2. HALO   — a thin arc ring around the sprite, constant thickness,
-//               sweeping a percentile of the field. Rank channel: it answers
-//               "how hot is this relative to everything else", which absolute
-//               size cannot (perspective confounds size in a 3D camera).
-//               Logo colours are preserved: the ring is separate geometry.
+//   HALO — a camera-facing arc ring around the sprite, sweeping the node's
+//   percentile of the measured field. Rendered as a child THREE.Sprite with a
+//   canvas-drawn texture, so it billboards toward the viewer at every orbit
+//   angle. (The previous THREE.Mesh RingGeometry version was edge-on to the
+//   camera from most angles and effectively invisible.)
 //
-// Deliberately NOT used: colour (would overwrite brand identity) and
-// transparency (fading out quiet nodes hides exactly what a stale dataset
-// makes most interesting to notice).
+// Colour is used deliberately: the ring is separate geometry, so each logo's
+// brand colour underneath stays untouched. Absolute size was dropped as a
+// channel — perspective in a 3D camera confounds it (near nodes look "big"
+// regardless of activity).
 //
-// Both are pure functions of node.activity — no state, no per-frame cost.
+// Pure function of node.activity — no state, no per-frame cost.
 
 import * as THREE from "three";
 
 /**
- * Compute the log-scale multiplier for a node sprite.
- *
- * @param activity  node.activity (may be undefined)
- * @returns 1.0 (unknown/zero activity) up to MAX_SCALE for the busiest node.
- */
-export function activityScale(
-  activity: { addresses: number } | undefined | null
-): number {
-  if (!activity || !(activity.addresses > 0)) return BASE_SCALE;
-
-  // log10 of addresses, floor at log10(MIN_ACTIVE) ≈ 2.0 (= 100 addresses)
-  const x = Math.max(Math.log10(activity.addresses), MIN_LOG);
-
-  const t = (x - MIN_LOG) / (MAX_LOG - MIN_LOG); // 0..1
-  const scaled = BASE_SCALE + t * (MAX_SCALE - BASE_SCALE);
-  return Math.min(MAX_SCALE, scaled);
-}
-
-export const BASE_SCALE = 1.0;
-export const MAX_SCALE = 2.5;
-// measured field: min>0 = 2 (QuickSwap/Bao), max = 176,614 (Tether, 2026-12-25)
-const MIN_LOG = 2.0;
-const MAX_LOG = Math.log10(180000);
-
-/**
- * Build a THREE.RingGeometry-derived arc mesh showing a percentile halo.
- *
- * Full circle at p=1 (Tether). Empty ring at p=0 (ZeroSwap). The ring is a
- * THREE.Mesh in the XY plane facing +Z, additive-blended, brighter than the
- * sprite backdrop.
- *
- * @param percentile 0..1 of the activity field
- * @param radius     world-space radius (must exceed the sprite's half-height)
- * @param color      hex string
- * @returns THREE.Mesh or null when percentile <= 0
- */
-export function buildActivityHalo(
-  percentile: number,
-  radius: number,
-  color: string
-): THREE.Mesh | null {
-  if (!(percentile > 0)) return null;
-
-  const thetaLength = Math.max(0.02, Math.min(1, percentile)) * Math.PI * 2;
-  const inner = radius;
-  const outer = radius + ringThickness(radius);
-
-  const geo = new THREE.RingGeometry(inner, outer, 64, 1, 0, thetaLength);
-  const mat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(color),
-    transparent: true,
-    opacity: 0.9,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  return new THREE.Mesh(geo, mat);
-}
-
-/** Ring width grows slightly with sprite size so it stays legible at scale. */
-function ringThickness(radius: number): number {
-  return Math.max(1.2, radius * 0.12);
-}
-
-/**
  * Percentile rank of a node within the measured field (0..1).
- * Rank-of-log-scale, so the ordering matches the size channel.
+ * Rank-of-log-scale across the measured range.
  */
 export function activityPercentile(
   activity: { addresses: number } | undefined | null
 ): number {
   if (!activity || !(activity.addresses > 0)) return 0;
 
+  // measured field: min>0 = 2 (QuickSwap/Bao), max = 176,614 (Tether, 2026-12-25)
+  const MIN_LOG = 2.0; // log10(100)
+  const MAX_LOG = Math.log10(180000);
+
   const t = (Math.log10(activity.addresses) - MIN_LOG) / (MAX_LOG - MIN_LOG);
   return Math.max(0, Math.min(1, t));
+}
+
+/** Texture cache — one canvas texture per distinct sweep fraction. */
+const haloTextureCache = new Map<string, THREE.Texture>();
+
+/**
+ * Canvas-drawn arc texture: a gold ring of `fraction` of a full circle,
+ * starting at 12 o'clock and sweeping clockwise. Transparent elsewhere.
+ */
+function haloTexture(fraction: number): THREE.Texture {
+  const key = fraction.toFixed(3);
+  const cached = haloTextureCache.get(key);
+  if (cached) return cached;
+
+  const SIZE = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d")!;
+
+  const cx = SIZE / 2;
+  const r = SIZE / 2 - 10; // leave margin so thickness never clips
+  const lineWidth = 7;
+
+  ctx.clearRect(0, 0, SIZE, SIZE);
+
+  if (fraction > 0) {
+    // start at top (-90°), sweep clockwise by fraction × 2π
+    ctx.beginPath();
+    ctx.arc(cx, cx, r, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+    ctx.strokeStyle = "#e0c987";
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  } else {
+    // zero-activity nodes get a faint dashed full ring: "measured, quiet"
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cx, r, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(224, 201, 135, 0.35)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  haloTextureCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Build a camera-facing halo sprite for a node's activity percentile.
+ * Returns null for nodes with no measured activity (nothing to show).
+ */
+export function buildActivityHalo(
+  percentile: number,
+  radius: number,
+  _color?: string
+): THREE.Sprite | null {
+  // Nodes with activity but zero addresses draw the dashed "quiet" ring.
+  // Nodes with no measurement at all draw nothing.
+  const hasMeasurement = percentile >= 0;
+  if (!hasMeasurement) return null;
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: haloTexture(percentile),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  // The halo is bigger than the sprite logo so the arc visibly rings it.
+  const s = radius * 2 * 1.35;
+  sprite.scale.set(s, s, 1);
+  return sprite;
 }
